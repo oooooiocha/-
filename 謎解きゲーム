@@ -1,0 +1,417 @@
+
+# -*- coding: utf-8 -*-
+"""
+午前零時の研究棟 — 完全版
+Python 3.10以上
+標準ライブラリのみで動作
+"""
+
+import json
+import random
+from pathlib import Path
+
+SAVE_FILE = Path(__file__).with_name("savegame.json")
+
+
+class Game:
+    def __init__(self):
+        self.hp = 3
+        self.sanity = 100
+        self.inventory = []
+        self.flags = {}
+        self.room = "警備室"
+
+    def item(self, name):
+        if name not in self.inventory:
+            self.inventory.append(name)
+            print(f"【入手】{name}")
+
+    def damage(self, amount):
+        self.hp = max(0, self.hp - amount)
+
+    def frighten(self, amount):
+        self.sanity = max(0, self.sanity - amount)
+
+    def status(self):
+        print("\n========== 状態 ==========")
+        print(f"HP：{'♥' * self.hp}{'♡' * (3-self.hp)}")
+        print(f"正気度：{self.sanity}/100")
+        print(f"場所：{self.room}")
+        print("所持品：" + "、".join(self.inventory))
+        print("==========================")
+
+    def choose(self, question, options):
+        while True:
+            print("\n" + question)
+            for i, option in enumerate(options, 1):
+                print(f"{i}. {option}")
+
+            print("S. セーブ")
+            print("I. 状態確認")
+            print("Q. 終了")
+
+            answer = input("> ").strip().lower()
+
+            if answer == "s":
+                self.save()
+            elif answer == "i":
+                self.status()
+            elif answer == "q":
+                raise SystemExit
+            elif answer.isdigit() and 1 <= int(answer) <= len(options):
+                return int(answer)
+            else:
+                print("正しい番号を入力してください。")
+
+    def save(self):
+        data = {
+            "hp": self.hp,
+            "sanity": self.sanity,
+            "inventory": self.inventory,
+            "flags": self.flags,
+            "room": self.room
+        }
+        SAVE_FILE.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
+        print("セーブしました。")
+
+    def load(self):
+        if not SAVE_FILE.exists():
+            print("セーブデータがありません。")
+            return
+
+        data = json.loads(SAVE_FILE.read_text(encoding="utf-8"))
+        self.hp = data["hp"]
+        self.sanity = data["sanity"]
+        self.inventory = data["inventory"]
+        self.flags = data["flags"]
+        self.room = data["room"]
+        print("ロードしました。")
+
+    def game_over(self):
+        if self.hp <= 0:
+            print("\nGAME OVER：捕獲された……")
+            return True
+
+        if self.sanity <= 0:
+            print("\nGAME OVER：記憶が崩壊した……")
+            return True
+
+        return False
+
+    def opening(self):
+        print("""
+================================
+       午前零時の研究棟
+================================
+
+あなたは廃墟となった研究棟で目を覚ました。
+
+時計は00:17。
+
+スピーカーから声が聞こえる。
+
+「おかえりなさい。
+ 今夜も、実験を始めましょう」
+
+あなたの胸には013と書かれた番号札があった。
+""")
+        self.item("監視室の記録")
+        self.item("謎のメモ")
+
+        input("\nEnterで続ける...")
+
+    def security_room(self):
+        self.room = "警備室"
+
+        print("""
+【警備室】
+
+4台の監視モニターが並んでいる。
+
+モニター1：受付
+モニター2：地下階段
+モニター3：4つの扉
+モニター4：あなたの後ろ姿
+
+突然、モニターの中のあなたが振り返った。
+画面には数字が表示された。
+
+3-1-4-2
+""")
+
+        self.choose("どうする？", [
+            "監視記録を調べる",
+            "机の引き出しを調べる",
+            "警備室から出る"
+        ])
+
+        print("\n廊下に古い鍵が落ちている。")
+        self.item("地下資料室B-03の古い鍵")
+        self.item("職員の日記")
+
+        print("""
+日記にはこう書かれていた。
+
+「被験者013は死亡したはずだった。
+ しかし今夜、モニターに映っていた。」
+
+「013は、自分が死んだことを知らない。」
+""")
+
+        input("\nEnterで続ける...")
+
+    def hallway(self):
+        self.room = "廊下"
+
+        print("""
+【廊下】
+
+遠くから何かを引きずる音が聞こえる。
+
+黒い人影が現れた！
+""")
+
+        choice = self.choose("どうする？", [
+            "ロッカーに隠れる",
+            "走って逃げる",
+            "懐中電灯を向ける"
+        ])
+
+        if choice == 1:
+            print("息を潜める。人影は通り過ぎた。")
+            self.frighten(5)
+
+        elif choice == 2:
+            print("必死に走る！")
+            if random.random() < 0.3:
+                print("人影に腕をつかまれた！")
+                self.damage(1)
+
+        else:
+            print("人影が光を嫌がって後退した。")
+            self.frighten(10)
+
+        input("\nEnterで続ける...")
+
+    def door_puzzle(self):
+        self.room = "4つの扉の廊下"
+
+        print("""
+【4つの扉】
+
+監視記録の数字を思い出そう。
+
+3-1-4-2
+
+正しい順番で扉を開けなければならない。
+""")
+
+        while True:
+            answer = input("順番を入力してください > ")
+
+            if answer == "3142":
+                print("正解！扉のロックが解除された。")
+                break
+
+            print("不正解……")
+            self.frighten(3)
+
+            if self.game_over():
+                return
+
+        input("\nEnterで続ける...")
+
+    def laboratory(self):
+        self.room = "地下実験室"
+
+        print("""
+【地下実験室】
+
+壁にはあなたの写真が大量に貼られている。
+
+机には3つのものがある。
+
+・カセットテープ
+・金属板
+・鍵のかかった引き出し
+
+カセットが突然再生された。
+
+「4番の扉を開けるな。
+ あれは私たちが作ったものじゃない」
+""")
+
+        input("\nEnterで続ける...")
+
+        print("""
+金属板のヒント：
+
+1番は4番より前。
+2番は1番の次。
+3番は最後ではない。
+4番は最初ではない。
+
+数字を一度ずつ使おう。
+""")
+
+        while True:
+            answer = input("引き出しの暗証番号 > ")
+
+            if answer == "1234":
+                print("\nカチャン！引き出しが開いた！")
+                self.item("研究記録のUSBメモリ")
+                self.item("もう一人の自分の写真")
+                break
+
+            print("不正解！")
+            self.frighten(5)
+
+            if self.game_over():
+                return
+
+        input("\nEnterで続ける...")
+
+    def usb(self):
+        print("""
+【USBメモリ】
+
+パソコンにUSBを差し込む。
+
+映像には、白い部屋に座るあなたが映っていた。
+
+「これを見ている013へ。
+
+ 4番の扉を開けろ。
+
+ ただし、中にいるものに
+ 名前を聞かれても答えるな。」
+""")
+
+        input("\nEnterで続ける...")
+
+    def final_room(self):
+        self.room = "白い部屋"
+
+        print("""
+【4番の扉】
+
+扉を開けると白い部屋があった。
+
+中央には椅子が一つ。
+
+そこには、もう一人のあなたが座っていた。
+
+「やっと来たね」
+
+「本物の013は、どちらでしょう？」
+""")
+
+        self.choose("どうする？", [
+            "相手に質問する",
+            "USBを見せる",
+            "手を差し出す"
+        ])
+
+        print("""
+あなたは目の前の自分に手を差し出した。
+
+その瞬間、記憶が流れ込んでくる。
+
+あなたは被験者013だった。
+
+実験中の事故で、オリジナルの013は死亡した。
+
+そして記憶をコピーされた存在が目を覚ました。
+
+もう一人のあなたが言った。
+
+「死んだのは、僕じゃない。君だよ。」
+""")
+
+        input("\nEnterで続ける...")
+
+    def ending(self):
+        choice = self.choose("最後の選択。どちらを押す？", [
+            "青いボタン：外へ出る",
+            "赤いボタン：真実を消す"
+        ])
+
+        if choice == 1:
+            print("""
+【END 01：出口の向こう】
+
+あなたは青いボタンを押した。
+
+扉が開き、朝の光が差し込む。
+
+しかし、あなたが本物かどうかは分からない。
+""")
+
+        else:
+            print("""
+【END 03：真実の消去】
+
+あなたは赤いボタンを押した。
+
+研究所は赤い光に包まれた。
+
+目を開けると、あなたは外に立っていた。
+
+ポケットには紙が一枚。
+
+「おめでとう。被験者013。
+ 実験は成功しました。」
+
+「次の被験者は、あなたが選んでください。」
+""")
+
+    def run(self):
+        self.opening()
+        self.security_room()
+        self.hallway()
+
+        if self.game_over():
+            return
+
+        self.door_puzzle()
+
+        if self.game_over():
+            return
+
+        self.laboratory()
+
+        if self.game_over():
+            return
+
+        self.usb()
+        self.final_room()
+        self.ending()
+
+        print("\nゲームクリア！")
+        self.status()
+
+
+def main():
+    game = Game()
+
+    print("1. はじめから")
+    print("2. ロード")
+
+    answer = input("> ")
+
+    if answer == "2":
+        game.load()
+    else:
+        game.opening()
+
+    game.run()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print("\nゲームを終了しました。")
